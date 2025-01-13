@@ -108,3 +108,84 @@ def fetch_problems():
 
     return pd.DataFrame(rows)
 
+
+def fetch_submissions(handle):
+    print(f"Fetching submissions for '{handle}'...")
+    result = call_api("user.status", handle=handle)
+
+    rows = []
+
+    for submission in result:
+        problem = submission["problem"]
+
+        if problem.get("contestId") is None:
+            continue
+
+        rows.append(
+            {
+                "contest_id": problem["contestId"],
+                "index": problem["index"],
+                "name": problem["name"],
+                "rating": problem.get("rating"),
+                "tags": "|".join(problem.get("tags", [])),
+                "verdict": submission.get("verdict"),
+                "language": submission.get("programmingLanguage"),
+                "time": submission["creationTimeSeconds"],
+            }
+        )
+
+    return pd.DataFrame(rows)
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Download Codeforces data."
+    )
+
+    parser.add_argument(
+        "--handle",
+        default=None,
+        help="Your Codeforces handle. Needed for recommend.py, optional otherwise.",
+    )
+
+    args = parser.parse_args()
+
+    Path("data").mkdir(exist_ok=True)
+
+    problems = fetch_problems()
+    problems.to_csv("data/problems.csv", index=False)
+
+    rated = problems["rating"].notna().sum()
+
+    print("\nSaved data/problems.csv")
+    print(f"  {len(problems):,} problems total")
+    print(
+        f"  {rated:,} of them have a difficulty rating "
+        f"(these train the model)"
+    )
+    print(
+        f"  difficulty ranges from {problems['rating'].min():.0f} "
+        f"to {problems['rating'].max():.0f}"
+    )
+
+    if args.handle:
+        submissions = fetch_submissions(args.handle)
+        submissions.to_csv("data/submissions.csv", index=False)
+
+        solved = submissions[submissions["verdict"] == "OK"]
+        unique_solved = solved.drop_duplicates(
+            subset=["contest_id", "index"]
+        )
+
+        print("\nSaved data/submissions.csv")
+        print(f"  {len(submissions):,} submissions")
+        print(f"  {len(unique_solved):,} distinct problems solved")
+    else:
+        print("\nNo --handle given, so we skipped your submission history.")
+        print(
+            "Re-run with --handle YOUR_HANDLE to enable recommend.py"
+        )
+
+
+if __name__ == "__main__":
+    main()
